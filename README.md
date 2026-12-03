@@ -1,40 +1,128 @@
-# ClaimIQ — Enterprise AI & Durable Claims Intelligence
+# ClaimIQ
 
-ClaimIQ is a local reference application for fictional personal auto claims. It brings together FNOL, supporting documents, policy evidence and deterministic coverage checks so an adjuster can review a provisional recommendation and record the next action.
+**Enterprise AI and durable human review for personal auto claims**
+
+ClaimIQ is a local reference application for a fictional insurer. It brings together first notice of loss (FNOL) records, repair estimates, damage illustrations, and policy wording so an adjuster can inspect the evidence behind a provisional recommendation and record a decision.
+
+[Quick start](#quick-start) · [Try a claim](#try-a-claim) · [Architecture](#architecture) · [Verification](#verification) · [Technical PDF](docs/claimiq-technical.pdf)
+
+## Quick start
+
+**Prerequisites** · Python 3.12, Make, and the [Temporal CLI](https://docs.temporal.io/cli) on macOS or Linux.
+
+```bash
+git clone https://github.com/hadhwaryu/claimiq.git
+cd claimiq
+make bootstrap
+make start
+```
+
+Open [ClaimIQ](http://127.0.0.1:8501) to review claims and [Temporal Web](http://127.0.0.1:8233) to inspect executions. The default offline mode requires no OpenAI credentials. It runs the local rules, SQLite, MCP tools, and Temporal worker, with offline analysis labeled in the app.
+
+| Command | What it does |
+| --- | --- |
+| `make doctor` | Checks local services, synthetic documents, and MCP connectivity |
+| `make eval` | Grades the 15 offline scenarios and writes `evaluations/results/offline.json` |
+| `make test` | Runs domain, MCP, and mocked OpenAI tests |
+| `make stop` | Stops the managed local services |
+| `make reset` | Archives and regenerates the default demo state after shutdown |
+
+## Try a claim
+
+1. Select **C001** and open **Evidence**. Inspect the repair estimate, policy wording, and vehicle damage illustration.
+2. In **Analysis**, select **Start analysis**. Refresh until the claim is awaiting review. Inspect the policy citations, tool calls, and **$3,100 provisional estimate**.
+3. In **Review**, record an adjuster decision. Open workflow `claimiq-C001` in Temporal Web to trace the activity history and review update.
+
+| Scenario | What to inspect |
+| --- | --- |
+| `C001` · Complete collision | The amount and cited policy terms behind a recommendation |
+| `C002` · Missing police report | The missing document and the request-for-information path |
+| `C003` · Expired policy | Effective-date validation and escalation |
+| `C012` · Prompt-injection fixture | The authorized tool history and the human review gate |
+| `C015` · Human rejection | The recorded decision, reviewer, and comments |
+
+Follow the [five-minute demo guide](docs/demo.md) for the worker recovery walkthrough.
+
+## Architecture
 
 ```mermaid
 flowchart LR
-    UI[Streamlit] --> T[Temporal workflow]
-    T --> A[Python activities]
-    A --> DB[(SQLite)]
-    A --> AI[OpenAI Responses API]
-    AI --> FS[Policy File Search]
-    A --> MCP[MCP stdio subprocess]
-    MCP --> DB
-    H[Demo adjuster] --> UI
+    U["Adjuster"] --> UI["Streamlit"]
+    UI --> T["Temporal workflow"]
+    T --> A["Python activities"]
+    A --> R["Coverage rules"]
+    A --> M["MCP tools · stdio"]
+    A --> O["OpenAI Responses · live mode"]
+    O --> F["Policy-scoped File Search"]
+    R --> D[("SQLite")]
+    M --> D
+    A --> S["Synthetic evidence files"]
+
+    classDef human fill:#f3e8ff,stroke:#7e22ce,color:#3b0764
+    classDef execution fill:#dbeafe,stroke:#2563eb,color:#172554
+    classDef business fill:#dcfce7,stroke:#15803d,color:#052e16
+    classDef ai fill:#fef3c7,stroke:#b45309,color:#451a03
+    class U,UI human
+    class T,A execution
+    class R,M,D,S business
+    class O,F ai
 ```
 
-## Run locally
+- **Temporal** coordinates analysis and waits for the review update. Activities handle database writes, document reads, MCP calls, and OpenAI requests.
+- **SQLite and Python rules** hold the synthetic business records and calculate provisional amounts in integer cents. A stable workflow ID and transactional uniqueness protect against duplicate submissions and reviews.
+- **MCP** exposes four read-only operations over stdio. The server enforces claim scope before serving data.
+- **OpenAI** supports structured Responses output, function calling, PDF and image inputs, and retrieval of policy wording. Live model explanations are tied to validated evidence IDs. The adjuster records the simulated decision.
 
-Use Python 3.12, make, and the [Temporal CLI](https://docs.temporal.io/cli). The developer commands assume macOS or Linux.
+### Claim lifecycle
 
-```sh
-make bootstrap
-make doctor
-make start
-make eval
+```mermaid
+flowchart TD
+    I["Select a claim"] --> V["Validate and load evidence"]
+    V --> R["Check coverage and calculate provisional amount"]
+    R --> A["Save analysis and citations"]
+    A --> W["Wait durably for adjuster review"]
+    W --> P["Approve"]
+    W --> J["Reject"]
+    W --> Q["Request information"]
+    P --> S["Persist one review and audit record"]
+    J --> S
+    Q --> S
+
+    classDef intake fill:#dbeafe,stroke:#2563eb,color:#172554
+    classDef analysis fill:#dcfce7,stroke:#15803d,color:#052e16
+    classDef review fill:#f3e8ff,stroke:#7e22ce,color:#3b0764
+    class I,V intake
+    class R,A,S analysis
+    class W,P,J,Q review
+```
+
+A replacement worker can resume a workflow waiting for review. If a review activity commits to SQLite and then fails, the retry reuses the saved decision. See [Temporal recovery](docs/temporal-recovery.md) for the test procedure.
+
+## Verification
+
+| Check | Observed result |
+| --- | --- |
+| Full suite | **30 passed**, including two opt-in tests against a real local Temporal server |
+| Offline scenarios | **15/15** passed rule and citation checks with **60/60** expected fields matched |
+| Authorization | **4/4** offline probes blocked |
+| Streamlit | Submitted, analyzed, and approved `C001` through Streamlit AppTest |
+| Recovery | A replacement worker resumed after SIGKILL. A retry after SQLite commit produced one review record. |
+
+The generator produces **15 claims**, **5 policies**, **27 PDFs**, **20 text files**, and **3 damage illustrations**, along with fictional policyholders and vehicles.
+
+```bash
 make test
+make eval
+CLAIMIQ_TEST_TEMPORAL=1 .venv/bin/python -m pytest -q tests/test_temporal.py
 ```
 
-Open [ClaimIQ](http://127.0.0.1:8501) and the [Temporal UI](http://127.0.0.1:8233). `make stop` shuts down the managed stack. `make reset` archives and regenerates the default local demo state after shutdown. Generated data and credentials are ignored by Git.
+The OpenAI request paths were tested with mocks. Live model behavior, retrieval, embeddings, and multimodal interpretation await validation with an API key. See the [build log](docs/build-log.md) for the verification record.
 
-Offline is the default. It exercises real local business rules, SQLite, MCP and Temporal. Analysis content is explicitly marked as offline. The two modes share local claims, so use a fresh demo state when comparing persisted workflows for the same claim IDs.
+## Run with OpenAI
 
-## Live mode
+Set `OPENAI_API_KEY` in the local `.env` or shell and set `CLAIMIQ_MODE=live` for the app. Use `CLAIMIQ_MODEL` to select another compatible model. Then initialize and verify the synthetic policy index and restart the stack.
 
-Set `OPENAI_API_KEY` in the local `.env` or shell. Set `CLAIMIQ_MODE=live` for the app, and optionally configure `CLAIMIQ_MODEL` or reasoning effort. After seeding, run:
-
-```sh
+```bash
 .venv/bin/python -m claimiq.retrieval init
 .venv/bin/python -m claimiq.retrieval verify
 make stop
@@ -42,14 +130,15 @@ make start
 make eval-live
 ```
 
-Live calls send scoped synthetic evidence to OpenAI. Retrieval resources persist until explicit cleanup. Embeddings are demonstrated separately with `.venv/bin/python -m claimiq.embeddings`. The live evaluation command limits the initial paid sample. Existing saved analyses retain their original mode.
+`make eval-live` runs a two-case paid sample. Live requests send scoped synthetic evidence to OpenAI. Policy index resources persist until explicitly cleaned up. Saved analyses retain their original mode, so use fresh demo state when comparing the same claim in both modes. Run `.venv/bin/python -m claimiq.embeddings` for the standalone embeddings example.
 
-## Read and demonstrate
+## Project guides
 
-- [Five-minute demo](docs/demo.md)
-- [Technical architecture and operating notes](docs/technical.md)
-- [Technical PDF](docs/claimiq-technical.pdf)
-- [Interview guide and code-reading sequence](docs/interview.md)
-- [Build log and verification status](docs/build-log.md)
+| Guide | Start here for |
+| --- | --- |
+| [Technical architecture](docs/technical.md) | Service roles, data model, retrieval, observability, and production trade-offs |
+| [Technical PDF](docs/claimiq-technical.pdf) | The formatted 11-page reference |
+| [Five-minute demo](docs/demo.md) | A repeatable presentation and offline backup |
+| [Interview and code-reading guide](docs/interview.md) | A walkthrough of the implementation and practice exercises |
 
-The insurance examples are fabricated. The local demo identity selector assumes a trusted workstation. The Temporal developer server and SQLite store are sized for a single-workstation demonstration. See the technical notes for production boundaries.
+ClaimIQ uses fabricated insurance data and local demo identities. The development server and SQLite store are designed for a trusted workstation. Review outcomes and settlement amounts are simulations.
