@@ -1,0 +1,11 @@
+---
+title: Insurance claims agent
+---
+
+ClaimIQ is a local reference application for synthetic auto insurance claims, evidence-backed AI analysis and durable human review.
+
+- [Setup and modes](README.md)
+- [Technical architecture](docs/technical.md)
+- [Five-minute demonstration](docs/demo.md)
+- [Interview preparation](docs/interview.md)
+- [Technical PDF](docs/claimiq-technical.pdf)
