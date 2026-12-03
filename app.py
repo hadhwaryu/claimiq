@@ -3,6 +3,7 @@
 import asyncio
 import json
 import os
+import sqlite3
 from pathlib import Path
 
 import streamlit as st
@@ -11,6 +12,7 @@ from temporalio.service import RPCError
 
 from claimiq.domain import Store
 from claimiq.durable import DEMO_REVIEWER, DEMO_VIEWER, start, status, submit_review
+from claimiq.tools import linked_policy
 
 load_dotenv()
 st.set_page_config(page_title="ClaimIQ", layout="wide")
@@ -23,7 +25,11 @@ if mode not in {"offline", "live"}:
     st.stop()
 
 store = Store(Path(os.getenv("CLAIMIQ_DATA", "data")))
-claims = store.list_claims()
+try:
+    claims = store.list_claims() if store.database.is_file() else []
+except sqlite3.DatabaseError:
+    st.error("The demo database is unreadable. Stop the app and run make reset to archive and rebuild it.")
+    st.stop()
 if not claims:
     st.info("Run make seed to generate the synthetic claims.")
     st.stop()
@@ -32,7 +38,11 @@ if not claims:
 def render_documents(documents):
     for document in documents:
         with st.expander(f'{document["id"]} · {document["kind"]}'):
-            path = store.document_path(document)
+            try:
+                path = store.document_path(document)
+            except ValueError:
+                st.warning("Document file unavailable. Run make seed to restore synthetic evidence.")
+                continue
             if path.suffix == ".png":
                 st.image(str(path))
             elif path.suffix == ".pdf":
@@ -58,7 +68,7 @@ with st.sidebar:
 
 claim = store.claim(claim_id)
 policy_id = claim.get("policy_id")
-policy = store.policy(policy_id) if policy_id else None
+policy = linked_policy(store, claim)
 artifact = store.analysis(claim_id)
 review_record = store.review(claim_id)
 
@@ -85,7 +95,7 @@ with details:
         st.json(policy, expanded=False)
         render_documents(store.policy_documents(policy_id))
     else:
-        st.warning("No matching policy record.")
+        st.warning("No matching policy for the claim vehicle.")
     st.subheader("Claim documents")
     render_documents(store.documents(claim_id))
 

@@ -8,6 +8,7 @@ import os
 import shutil
 import signal
 import socket
+import sqlite3
 import subprocess
 import sys
 import time
@@ -181,22 +182,37 @@ def doctor():
     for module in ("openai", "temporalio", "streamlit", "mcp", "reportlab", "pydantic", "PIL"):
         importlib.import_module(module)
     print(f"Python {sys.version.split()[0]} · mode {MODE}")
-    print("Temporal CLI", shutil.which("temporal") or "missing")
+    temporal = shutil.which("temporal")
+    print("Temporal CLI", temporal or "missing")
+    if not temporal:
+        failures.append("Install the Temporal CLI and put it on PATH.")
+    if MODE not in {"offline", "live"}:
+        failures.append("Set CLAIMIQ_MODE to offline or live.")
     for port in PORTS:
         print(f"Port {port}", "listening" if occupied(port) else "free")
     store = Store(DATA)
-    claims = store.list_claims()
-    if not claims:
-        failures.append("No claims. Run make seed.")
+    try:
+        claims = store.list_claims() if store.database.is_file() else []
+    except sqlite3.DatabaseError:
+        claims = []
+        failures.append("Cannot read the demo SQLite database. Stop the app and run make reset for the default demo.")
     else:
+        if not claims:
+            failures.append("No claims. Run make seed to initialize the demo database.")
+    if claims:
         docs = store.guidelines()
         docs.extend(doc for claim in claims for doc in store.documents(claim["id"]))
         for policy in sorted({claim["policy_id"] for claim in claims if claim["policy_id"] and store.policy(claim["policy_id"])}):
             docs.extend(store.policy_documents(policy))
-        absent = sum(not store.document_path(doc).is_file() for doc in docs)
+        absent = []
+        for doc in docs:
+            try:
+                store.document_path(doc)
+            except ValueError:
+                absent.append(doc["id"])
         print(f"SQLite contains {len(claims)} claims and {len(docs)} associated document records.")
         if absent:
-            failures.append(f"{absent} documents missing. Run make seed.")
+            failures.append(f"{len(absent)} documents unavailable. Run make seed to restore synthetic evidence.")
         from claimiq.tools import invoke_mcp, mcp_session
 
         async def check_mcp():
