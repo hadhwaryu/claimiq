@@ -306,6 +306,16 @@ def classify_error(exc):
     return AnalysisUnavailable("Analysis encountered invalid configuration or service data. Run the doctor command.")
 
 
+def review_route(rules, evidence):
+    if evidence or rules["action"] != "ready_for_review":
+        return rules
+    return {
+        **rules,
+        "action": "escalate",
+        "flags": [*rules["flags"], "policy_evidence_unverified"],
+    }
+
+
 async def analyze(store, claim_id, mode):
     """Return a validated, auditable recommendation. Mode is explicit and always preserved."""
     started = perf_counter()
@@ -329,9 +339,11 @@ async def analyze(store, claim_id, mode):
                         await search(store, api, policy_id, claim["loss_type"]) if policy_doc else ([], None)
                     )
                     add_usage(usage, retrieval_usage)
+                    rules = review_route(rules, evidence)
                     interpretation, calls = await live_loop(api, store, claim, rules, policy_doc, evidence, session, usage, request_latencies)
             else:
                 evidence = policy_evidence(policy_doc, "local_policy_wording")
+                rules = review_route(rules, evidence)
                 interpretation, calls = await offline_interpretation(store, claim, evidence, session)
     except Exception as exc:
         # AnyIO closes the MCP streams inside task groups and can wrap the caller's exception.
@@ -340,7 +352,7 @@ async def analyze(store, claim_id, mode):
         raise classify_error(exc) from None
 
     recommendation = ACTION_TEXT[rules["action"]]
-    if not evidence and rules["action"] == "ready_for_review":
+    if "policy_evidence_unverified" in rules["flags"]:
         recommendation = "Escalate the missing policy evidence for manual verification before review."
     try:
         cost = inference_cost(model, usage) if model and "input_tokens" in usage else None

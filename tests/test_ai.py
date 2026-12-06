@@ -169,3 +169,53 @@ def test_unmatched_vehicles_cannot_read_policy_wording(store):
     result = asyncio.run(analyze(store, claim["id"], "offline"))
     assert result["evidence"] == []
     assert "vehicle_mismatch" in result["flags"]
+
+
+def test_analysis_escalates_when_policy_has_no_verifiable_clauses(store, monkeypatch):
+    monkeypatch.setattr("claimiq.ai.policy_evidence", lambda document, method: [])
+    declared = store.rules("C001")
+    assert declared["action"] == "ready_for_review"
+
+    result = Analysis.model_validate(asyncio.run(analyze(store, "C001", "offline")))
+
+    assert result.action == "escalate"
+    assert result.flags == ["policy_evidence_unverified"]
+    assert result.evidence == []
+    assert "manual verification" in result.recommendation
+    assert result.human_review_required
+    assert result.provisional_cents == declared["provisional_cents"]
+    assert store.rules("C001") == declared
+
+    incomplete = Analysis.model_validate(asyncio.run(analyze(store, "C002", "offline")))
+    assert incomplete.action == "request_information"
+    assert incomplete.missing == ["police_report"]
+
+
+def test_live_analysis_passes_escalated_route_to_model(store, monkeypatch):
+    from contextlib import asynccontextmanager
+
+    @asynccontextmanager
+    async def fake_client():
+        yield object()
+
+    search = AsyncMock(return_value=([], None))
+    interpret = AsyncMock(return_value=(
+        Interpretation(
+            extracted_facts=Facts(
+                loss_type="collision", loss_date=None, estimate_cents=None, evidence_summary="",
+            ),
+            coverage_findings=[], review_rationale=None, document_observations=[],
+            limitations=["No verifiable policy provisions were retrieved."],
+        ),
+        [],
+    ))
+    monkeypatch.setattr("claimiq.ai.client", fake_client)
+    monkeypatch.setattr("claimiq.ai.search", search)
+    monkeypatch.setattr("claimiq.ai.live_loop", interpret)
+
+    result = asyncio.run(analyze(store, "C001", "live"))
+
+    search.assert_awaited_once()
+    assert interpret.call_args.args[3]["action"] == result["action"] == "escalate"
+    assert result["flags"] == ["policy_evidence_unverified"]
+    assert result["mode"] == "live"
