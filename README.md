@@ -116,6 +116,8 @@ make eval
 CLAIMIQ_TEST_TEMPORAL=1 .venv/bin/python -m pytest -q tests/test_temporal.py
 ```
 
+GitHub Actions runs the standard test suite and the offline evaluation on pull requests and pushes to `main`. Run the opt-in Temporal recovery tests locally with the command above.
+
 The OpenAI request paths were tested with mocks. Live model behavior, retrieval, embeddings, and multimodal interpretation await validation with an API key. See the [build log](docs/build-log.md) for the verification record.
 
 ## Run with OpenAI
