@@ -32,3 +32,37 @@ jobs:
         run: make test
       - name: Evaluate synthetic claims
         run: make eval
+
+  temporal:
+    name: Temporal recovery and replay
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      CLAIMIQ_MODE: offline
+      CLAIMIQ_TEST_TEMPORAL: "1"
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: |
+            pyproject.toml
+            constraints.txt
+      - name: Install pinned Temporal CLI
+        run: |
+          archive="$(mktemp)"
+          bin_dir="$(mktemp -d)"
+          curl --fail --silent --show-error --location --retry 3 \
+            https://github.com/temporalio/cli/releases/download/v1.10.1/temporal_cli_1.10.1_linux_amd64.tar.gz \
+            --output "$archive"
+          printf '%s  %s\n' 4c1500e2ce2d4de136e5fe8852d9b7f82eb62f19b6b383b3e0c040519a9d20b1 "$archive" | sha256sum --check
+          tar -xzf "$archive" -C "$bin_dir" temporal
+          "$bin_dir/temporal" --version
+          printf '%s\n' "$bin_dir" >> "$GITHUB_PATH"
+      - name: Install dependencies and seed synthetic data
+        run: make bootstrap PYTHON=python
+      - name: Run real Temporal tests
+        run: .venv/bin/python -m pytest -q tests/test_temporal.py
