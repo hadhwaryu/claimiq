@@ -20,3 +20,10 @@
 - [ ] The engineering lab's Quarto project is retained for navigation. The standalone technical PDF was built using ReportLab from the canonical Markdown.
 
 Production identity and tenant separation, carrier contract interpretation and generalizable model quality need separate validation. The local worker may repeat external calls after a crash, while SQLite protects business records against duplicate persistence.
+
+## Offline resilience follow-up
+
+- Added Streamlit regression checks for an unseeded workspace, an unreadable claims database, missing evidence files, and a claim linked to the wrong insured vehicle.
+- Verified that the evidence panel uses the same policy scope as MCP and the analysis activity. A missing file leaves the rest of the claim visible.
+- Updated the health check to give recovery commands for missing synthetic data and to fail when the Temporal CLI is unavailable.
+- Reran all 15 offline scenarios. Live OpenAI behavior and live usage estimates remain unverified.
