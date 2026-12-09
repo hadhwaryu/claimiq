@@ -1,5 +1,11 @@
 # ClaimIQ
 
+> **Evidence-grounded AI meets durable human decision-making.**
+>
+> OpenAI · Temporal · Python · MCP · Streamlit
+
+A fictional claims workflow demonstrating evidence retrieval, deterministic rules, durable execution and human review.
+
 **Enterprise AI and durable human review for personal auto claims**
 
 ClaimIQ is a local reference application for a fictional insurer. It brings together first notice of loss (FNOL) records, repair estimates, damage illustrations, and policy wording so an adjuster can inspect the evidence behind a provisional recommendation and record a decision.
