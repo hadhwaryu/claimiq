@@ -6,6 +6,13 @@ ClaimIQ is a local reference application for a fictional insurer. It brings toge
 
 [Quick start](#quick-start) · [Try a claim](#try-a-claim) · [Architecture](#architecture) · [Verification](#verification) · [Technical PDF](docs/claimiq-technical.pdf)
 
+## Engineering highlights
+
+- **Durable execution:** Temporal coordinates analysis and human review, with recovery and idempotent writes.
+- **Applied AI:** optional OpenAI structured responses, evidence retrieval and scoped tool calls.
+- **Verification:** offline synthetic scenarios, authorization probes and worker-recovery tests.
+- **Security boundary:** a trusted local workstation, fictional data and simulated identities; not a production claims or payment system.
+
 ## Quick start
 
 **Prerequisites** · Python 3.12, Make, and the [Temporal CLI](https://docs.temporal.io/cli) on macOS or Linux.
@@ -142,5 +149,7 @@ make eval-live
 | [Technical PDF](docs/claimiq-technical.pdf) | The formatted 11-page reference |
 | [Five-minute demo](docs/demo.md) | A repeatable presentation and offline backup |
 | [Interview and code-reading guide](docs/interview.md) | A walkthrough of the implementation and practice exercises |
+
+See [security boundaries and reporting](SECURITY.md) before adapting this reference implementation.
 
 ClaimIQ uses fabricated insurance data and local demo identities. The development server and SQLite store are designed for a trusted workstation. Review outcomes and settlement amounts are simulations.
