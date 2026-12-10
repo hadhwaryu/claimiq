@@ -211,6 +211,34 @@ with review:
         st.caption(f'Loss date {claim["loss_date"]} · {claim_id}')
 
     st.caption("Check evidence → Run analysis → Record a decision")
+    review_blocked = False
+    if not review_record:
+        st.button("Refresh status", key=f"refresh-{claim_id}")
+        try:
+            workflow_state = asyncio.run(asyncio.wait_for(status(claim_id), timeout=5))
+        except SERVICE_ERRORS:
+            st.warning("Workflow status unavailable. Run make doctor to check the local services.")
+        else:
+            execution = workflow_state.get("execution_status")
+            stage = workflow_state.get("stage")
+            if stage == "persisting_review":
+                review_blocked = True
+                st.info("The workflow is saving your decision. Refresh status to check for the saved record.")
+            elif execution == "COMPLETED":
+                if store.review(claim_id):
+                    st.rerun()
+                review_blocked = True
+                st.warning("The workflow completed. Refresh status to check for the saved record.")
+            elif execution in {"FAILED", "CANCELED", "TERMINATED", "TIMED_OUT"}:
+                review_blocked = True
+                default_error = ("The workflow ended without saving a decision." if artifact else
+                                 "The workflow ended without saving an analysis.")
+                st.error(workflow_state.get("failure_message") or default_error)
+            elif execution == "RUNNING" and not artifact:
+                st.info("The workflow is running. Refresh status to check for the result.")
+            with st.expander("Workflow details"):
+                st.json(workflow_state, expanded=False)
+
     if review_record:
         with st.container(border=True):
             st.subheader("Recorded decision")
@@ -227,9 +255,9 @@ with review:
             if settlement := store.settlement(claim_id):
                 st.caption(f'Simulated settlement · {money(settlement["amount_cents"])}')
 
-    else:
+    elif not review_blocked:
         readiness(artifact or evidence_check, analyzed=bool(artifact))
-    if not artifact and not review_record:
+    if not artifact and not review_record and not review_blocked:
         st.subheader("Run the claim checks")
         st.write("ClaimIQ checks policy terms, required documents, and repair costs. You record the final demo decision.")
         run_label = "Run offline analysis" if mode == "offline" else "Run live analysis"
@@ -246,29 +274,6 @@ with review:
             except (*SERVICE_ERRORS, ValueError):
                 st.error("Could not start analysis. Run make doctor to check the local services.")
 
-    review_blocked = False
-    if not review_record:
-        st.button("Refresh status", key=f"refresh-{claim_id}")
-        try:
-            workflow_state = asyncio.run(asyncio.wait_for(status(claim_id), timeout=5))
-        except SERVICE_ERRORS:
-            review_blocked = True
-            st.warning("Workflow status unavailable. Run make doctor to check the local services.")
-        else:
-            execution = workflow_state.get("execution_status")
-            stage = workflow_state.get("stage")
-            if stage == "persisting_review":
-                review_blocked = True
-                st.info("The workflow is saving your decision. Refresh status to check for the saved record.")
-            elif execution in {"FAILED", "CANCELED", "TERMINATED", "TIMED_OUT", "COMPLETED"}:
-                review_blocked = True
-                default_error = ("The workflow ended without saving a decision." if artifact else
-                                 "The workflow ended without saving an analysis.")
-                st.error(workflow_state.get("failure_message") or default_error)
-            elif execution == "RUNNING" and not artifact:
-                st.info("The workflow is running. Refresh status to check for the result.")
-            with st.expander("Workflow details"):
-                st.json(workflow_state, expanded=False)
 
     if artifact:
         with st.container(border=True):

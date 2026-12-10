@@ -189,4 +189,43 @@ def test_review_persistence_failure_surfaces_workflow_error(demo, monkeypatch):
     app = AppTest.from_file(str(APP)).run()
     assert not app.exception
     assert any("Review storage failed" in item.value for item in app.error)
+    assert not any("Ready for adjuster review" in item.value for item in app.success)
     assert all(button.label != "Record decision" for button in app.button)
+
+
+def test_slow_workflow_status_leaves_decision_available(demo, monkeypatch):
+    seed(demo.root)
+    demo.save_analysis("C001", {
+        "mode": "offline", "action": "ready_for_review", "recommendation": "Review the claim.",
+        "provisional_cents": 310000, "missing": [], "flags": [], "conflicts": [], "evidence": [],
+    })
+
+    async def status(claim_id):
+        raise TimeoutError
+
+    monkeypatch.setattr("claimiq.durable.status", status)
+    app = AppTest.from_file(str(APP)).run()
+    assert any("Workflow status unavailable" in item.value for item in app.warning)
+    assert any(button.label == "Record decision" for button in app.button)
+
+
+def test_completion_observed_during_status_lookup_shows_saved_review(demo, monkeypatch):
+    seed(demo.root)
+    demo.save_analysis("C001", {
+        "mode": "offline", "action": "ready_for_review", "recommendation": "Review the claim.",
+        "provisional_cents": 310000, "missing": [], "flags": [], "conflicts": [], "evidence": [],
+    })
+
+    async def status(claim_id):
+        demo.save_review(claim_id, {
+            "claim_id": claim_id, "decision": "approve", "comments": "",
+            "reviewer": "demo-adjuster", "recommendation_version": "1",
+            "timestamp": "2026-12-10T12:00:00+00:00",
+        })
+        return {"execution_status": "COMPLETED", "stage": "completed"}
+
+    monkeypatch.setattr("claimiq.durable.status", status)
+    app = AppTest.from_file(str(APP)).run()
+    assert not app.exception
+    assert not app.error
+    assert any(item.value == "Recorded decision" for item in app.subheader)
