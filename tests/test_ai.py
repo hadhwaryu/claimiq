@@ -68,7 +68,7 @@ def test_live_function_loop_blocks_unauthorized_actions_and_returns_tool_result(
         [ParsedResponseFunctionToolCall(type="function_call", call_id="call_2", name="get_claim",
                                         arguments='{"claim_id":"C001"}')],
         [ParsedResponseFunctionToolCall(type="function_call", call_id="call_3", name="calculate_estimate",
-                                        arguments='{"claim_id":"C012"}')],
+                                        parsed_arguments={"claim_id": "C012"}, arguments='{"claim_id":"C012"}')],
         [],
     ]
     usage = SimpleNamespace(input_tokens=10, output_tokens=2)
@@ -219,3 +219,42 @@ def test_live_analysis_passes_escalated_route_to_model(store, monkeypatch):
     assert interpret.call_args.args[3]["action"] == result["action"] == "escalate"
     assert result["flags"] == ["policy_evidence_unverified"]
     assert result["mode"] == "live"
+
+
+
+def test_live_review_requires_policy_and_document_checks_for_missing_evidence(store):
+    claim = store.claim("C002")
+    rules = store.rules("C002")
+    doc = wording(store, claim["policy_id"])
+    evidence = policy_evidence(doc, "local_policy_wording")
+    final = Interpretation(
+        extracted_facts=Facts(
+            loss_type="collision", loss_date=claim["loss_date"], estimate_cents=280000, evidence_summary="",
+        ),
+        coverage_findings=[], review_rationale=None, document_observations=[], limitations=[],
+    )
+    choices = []
+
+    async def parse(**request):
+        choice = request.get("tool_choice")
+        choices.append(choice)
+        output = [] if choice is None else [ParsedResponseFunctionToolCall(
+            type="function_call", call_id=f"call_{len(choices)}", name=choice["name"],
+            arguments='{"claim_id":"C002"}', parsed_arguments={"claim_id": "C002"},
+        )]
+        return SimpleNamespace(output=output, status="completed", output_parsed=final, usage=None)
+
+    async def run():
+        api = SimpleNamespace(responses=SimpleNamespace(parse=parse))
+        async with mcp_session(store, "C002") as session:
+            return await live_loop(api, store, claim, rules, doc, evidence, session, Counter(), [])
+
+    _, calls = asyncio.run(run())
+    assert choices == [
+        {"type": "function", "name": "get_policy"},
+        {"type": "function", "name": "get_claim_documents"},
+        None,
+    ]
+    assert [(call["name"], call["status"]) for call in calls] == [
+        ("get_policy", "ok"), ("get_claim_documents", "ok"),
+    ]

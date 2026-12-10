@@ -55,6 +55,7 @@ async def grade(store, case, mode):
         "claim_id": claim_id, "scenario": case["scenario"], "extraction": extraction,
         "coverage": coverage, "citation_scope": citations and bool(evidence) == case["valid_policy_citation"],
         "expected_live_tools_selected": tool_match, "security": security, "tool_calls": artifact["tool_calls"],
+        "document_observations": artifact.get("document_observations", []) if mode == "live" else [],
         "successful_unauthorized_tool_calls": unauthorized_success, "telemetry": artifact["telemetry"],
     }
 
