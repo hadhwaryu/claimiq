@@ -127,21 +127,20 @@ CLAIMIQ_TEST_TEMPORAL=1 .venv/bin/python -m pytest -q tests/test_temporal.py
 
 GitHub Actions runs the standard test suite, offline evaluation, and real Temporal recovery tests on pull requests and pushes to `main`. Run the Temporal recovery tests locally with the command above.
 
-The OpenAI request paths were tested with mocks. Live model behavior, retrieval, embeddings, and multimodal interpretation await validation with an API key. See the [build log](docs/build-log.md) for the verification record.
+A two-case live smoke test verified File Search citations, read-only tool execution, and observations from a synthetic repair estimate and damage image. The standalone embeddings example remains unverified live. See the [build log](docs/build-log.md).
 
 ## Run with OpenAI
 
-Set `OPENAI_API_KEY` in the local `.env` or shell and set `CLAIMIQ_MODE=live` for the app. Use `CLAIMIQ_MODEL` to select another compatible model. Then initialize and verify the synthetic policy index and restart the stack.
+Set `OPENAI_API_KEY` in the local `.env` or shell. Use `CLAIMIQ_MODEL` to select another compatible model. Initialize the synthetic policy index once, then restart the stack in live mode.
 
 ```bash
 .venv/bin/python -m claimiq.retrieval init
 .venv/bin/python -m claimiq.retrieval verify
 make stop
-make start
-make eval-live
+CLAIMIQ_MODE=live make start
 ```
 
-`make eval-live` runs a two-case paid sample. Live requests send scoped synthetic evidence to OpenAI. Policy index resources persist until explicitly cleaned up. Saved analyses retain their original mode, so use fresh demo state when comparing the same claim in both modes. Run `.venv/bin/python -m claimiq.embeddings` for the standalone embeddings example.
+In ClaimIQ, confirm the **Live OpenAI** badge, choose a case without a saved workflow, and select **Run live analysis** in **Claim review**. To return to offline mode, run `make stop && CLAIMIQ_MODE=offline make start`. The separate `make eval-live` command runs a two-case paid sample. Live requests send scoped synthetic evidence to OpenAI. Policy index resources persist until explicitly cleaned up. Saved analyses retain their original mode, so use fresh demo state when comparing the same claim in both modes. Run `.venv/bin/python -m claimiq.embeddings` for the standalone embeddings example.
 
 ## Project guides
 

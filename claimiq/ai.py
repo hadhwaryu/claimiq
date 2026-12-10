@@ -15,12 +15,12 @@ from pydantic import BaseModel, ConfigDict, ValidationError
 from claimiq.retrieval import client, model_name, policy_evidence, search, wording
 from claimiq.tools import FUNCTION_TOOLS, claim_facts, linked_policy, mcp_session, run_tool
 
-PROMPT_VERSION = "claim-analysis-v2"
+PROMPT_VERSION = "claim-analysis-v3"
 INSTRUCTIONS = """
 You are ClaimIQ's assistant reviewing synthetic auto insurance claims.
 The caller requests a provisional, evidence-backed explanation for a human adjuster.
-Use the permitted claim-scoped business functions where appropriate to verify coverage,
-claim documents and the deterministic estimate. The functions are read-only.
+Complete the requested read-only business checks before giving your analysis.
+Use the same claim identifier for every function call.
 Separate authoritative FNOL facts from dates or amounts reported in other evidence.
 Extract literal values from the submitted claim. Use null where the value is absent.
 Identify missing, ambiguous and conflicting evidence. Cite only supplied evidence IDs
@@ -197,10 +197,18 @@ async def live_loop(api, store, claim, rules, policy_doc, evidence, session, usa
     content, provided = request_content(store, claim, rules, store.documents(claim_id), policy_doc, evidence)
     conversation = [{"role": "user", "content": content}]
     tool_calls = []
+    verification = ["get_policy"] if linked_policy(store, claim) else ["get_claim"]
+    if rules["missing"] or rules["conflicts"]:
+        verification.append("get_claim_documents")
+    elif rules["provisional_cents"] is not None:
+        verification.append("calculate_estimate")
     effort = os.environ.get("CLAIMIQ_REASONING_EFFORT")
     reasoning = {"reasoning": {"effort": effort}} if effort else {}
     for turn in range(MAX_ROUNDS + 1):
         can_use_tools = turn < MAX_ROUNDS and len(tool_calls) < MAX_CALLS
+        checked = {call["name"] for call in tool_calls if call["status"] == "ok"}
+        pending = next((name for name in verification if name not in checked), None)
+        choice = {"tool_choice": {"type": "function", "name": pending}} if can_use_tools and pending else {}
         request_started = perf_counter()
         response = await api.responses.parse(
             model=model_name(),
@@ -213,6 +221,7 @@ async def live_loop(api, store, claim, rules, policy_doc, evidence, session, usa
             include=["reasoning.encrypted_content"],
             max_output_tokens=2500,
             **reasoning,
+            **choice,
         )
         request_latencies.append(round((perf_counter() - request_started) * 1000))
         add_usage(usage, response.usage)
@@ -220,12 +229,21 @@ async def live_loop(api, store, claim, rules, policy_doc, evidence, session, usa
         if response.status != "completed":
             raise AnalysisUnavailable("Live analysis did not complete. Inspect model output limits and configuration.")
         if not calls:
+            if pending:
+                raise AnalysisUnavailable(f"Required business check did not succeed: {pending}.")
             if response.output_parsed is None:
                 raise AnalysisUnavailable("Live analysis returned a refusal or lacked a valid structured result.")
             return filter_interpretation(response.output_parsed, evidence, provided), tool_calls
         if not can_use_tools or len(tool_calls) + len(calls) > MAX_CALLS:
             raise AnalysisUnavailable("The model exceeded the authorized tool call budget.")
-        conversation.extend(item.to_dict(exclude_none=True) for item in response.output)
+        # Parsed Responses objects carry local fields that the input API rejects.
+        for item in response.output:
+            wire_item = item.to_dict(exclude_none=True)
+            wire_item.pop("parsed_arguments", None)
+            if item.type == "message":
+                for part in wire_item["content"]:
+                    part.pop("parsed", None)
+            conversation.append(wire_item)
         for call in calls:
             try:
                 arguments = json.loads(call.arguments)
