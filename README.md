@@ -161,3 +161,7 @@ make eval-live
 See [security boundaries and reporting](SECURITY.md) before adapting this reference implementation.
 
 ClaimIQ uses fabricated insurance data and local demo identities. The development server and SQLite store are designed for a trusted workstation. Review outcomes and settlement amounts are simulations.
+
+## License
+
+ClaimIQ is licensed under the [Apache License 2.0](LICENSE).
