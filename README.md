@@ -1,10 +1,25 @@
 # ClaimIQ
 
+![Project banner](docs/portfolio-banner.svg)
+
+> **Evidence-grounded AI meets durable human decision-making.**
+>
+> OpenAI · Temporal · Python · MCP · Streamlit
+
+A fictional claims workflow demonstrating evidence retrieval, deterministic rules, durable execution and human review.
+
 **Enterprise AI and durable human review for personal auto claims**
 
 ClaimIQ is a local reference application for a fictional insurer. It brings together first notice of loss (FNOL) records, repair estimates, damage illustrations, and policy wording so an adjuster can inspect the evidence behind a provisional recommendation and record a decision.
 
 [Quick start](#quick-start) · [Try a claim](#try-a-claim) · [Architecture](#architecture) · [Verification](#verification) · [Technical PDF](docs/claimiq-technical.pdf)
+
+## Engineering highlights
+
+- **Durable execution:** Temporal coordinates analysis and human review, with recovery and idempotent writes.
+- **Applied AI:** optional OpenAI structured responses, evidence retrieval and scoped tool calls.
+- **Verification:** offline synthetic scenarios, authorization probes and worker-recovery tests.
+- **Security boundary:** a trusted local workstation, fictional data and simulated identities; not a production claims or payment system.
 
 ## Quick start
 
@@ -142,5 +157,7 @@ make eval-live
 | [Technical PDF](docs/claimiq-technical.pdf) | The formatted 11-page reference |
 | [Five-minute demo](docs/demo.md) | A repeatable presentation and offline backup |
 | [Interview and code-reading guide](docs/interview.md) | A walkthrough of the implementation and practice exercises |
+
+See [security boundaries and reporting](SECURITY.md) before adapting this reference implementation.
 
 ClaimIQ uses fabricated insurance data and local demo identities. The development server and SQLite store are designed for a trusted workstation. Review outcomes and settlement amounts are simulations.
