@@ -39,8 +39,8 @@ Open [ClaimIQ](http://127.0.0.1:8501) to review claims and [Temporal Web](http:/
 ## Try a claim
 
 1. Select **C001** and open **Evidence**. Inspect the repair estimate, policy wording, and vehicle damage illustration.
-2. In **Analysis**, select **Start analysis**. Refresh until the claim is awaiting review. Inspect the policy citations, tool calls, and **$3,100 provisional estimate**.
-3. In **Review**, record an adjuster decision. Open workflow `claimiq-C001` in Temporal Web to trace the activity history and review update.
+2. In **Claim review**, select **Run offline analysis**. Inspect the **$3,100 provisional estimate** and open **Policy citations and analysis details** for the evidence and tool calls.
+3. Under **Adjuster decision**, record your decision. Open workflow `claimiq-C001` in Temporal Web to trace the activity history and review update.
 
 | Scenario | What to inspect |
 | --- | --- |
