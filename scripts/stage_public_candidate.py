@@ -15,6 +15,7 @@ ALLOWLIST = (
     ".github/workflows/offline.yml",
     ".github/workflows/release-security.yml",
     ".gitignore",
+    "LICENSE",
     "Makefile",
     "README.md",
     "SECURITY.md",
