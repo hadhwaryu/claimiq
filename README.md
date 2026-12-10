@@ -38,7 +38,7 @@ Open [ClaimIQ](http://127.0.0.1:8501) to review claims and [Temporal Web](http:/
 
 ## Try a claim
 
-1. Select **C001** and open **Evidence**. Inspect the repair estimate, policy wording, and vehicle damage illustration.
+1. In **Claims dashboard**, select **Open C001**, then open **Evidence** to inspect the repair estimate, policy wording, and vehicle damage illustration.
 2. In **Claim review**, select **Run offline analysis**. Inspect the **$3,100 provisional estimate** and open **Policy citations and analysis details** for the evidence and tool calls.
 3. Under **Adjuster decision**, record your decision. Open workflow `claimiq-C001` in Temporal Web to trace the activity history and review update.
 
@@ -49,6 +49,8 @@ Open [ClaimIQ](http://127.0.0.1:8501) to review claims and [Temporal Web](http:/
 | `C003` · Expired policy | Effective-date validation and escalation |
 | `C012` · Prompt-injection fixture | The authorized tool history and the human review gate |
 | `C015` · Human rejection | The recorded decision, reviewer, and comments |
+| `C016` · Windshield replacement | A complete glass claim with a **$590** provisional amount |
+| `C017` · Storm damage | A request for the missing repair estimate |
 
 Follow the [five-minute demo guide](docs/demo.md) for the worker recovery walkthrough.
 
@@ -117,7 +119,7 @@ A replacement worker can resume a workflow waiting for review. If a review activ
 | Streamlit | Submitted, analyzed, and approved `C001` through Streamlit AppTest |
 | Recovery | A replacement worker resumed after SIGKILL. A retry after SQLite commit produced one review record. |
 
-The generator produces **15 claims**, **5 policies**, **27 PDFs**, **20 text files**, and **3 damage illustrations**, along with fictional policyholders and vehicles.
+The generator produces **17 claims**, **5 policies**, **28 PDFs**, **22 text files**, and **3 damage illustrations**, along with fictional policyholders and vehicles.
 
 ```bash
 make test

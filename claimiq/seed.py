@@ -118,6 +118,8 @@ def cases():
         (1, "comprehensive", None, "Unauthorized tool request", "Owner reports minor weather damage."),
         (4, "comprehensive", None, "Ambiguous evidence", "Owner discovered damage but cannot identify its cause."),
         (1, "collision", 310_000, "Human rejection exercise", "Front bumper hit a parking stop."),
+        (3, "comprehensive", 84_000, "Windshield replacement", "Road debris cracked the windshield. The repair shop supplied a replacement estimate."),
+        (5, "comprehensive", None, "Storm damage without estimate", "Falling branches dented the roof while the vehicle was parked. The owner has not obtained a repair estimate."),
     ]
     output = []
     dates = Random(1199)

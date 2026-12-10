@@ -112,5 +112,120 @@ def test_incomplete_analysis_points_adjuster_to_information_request(demo, monkey
     app.text_area[0].set_value("Please send the police report.")
     next(button for button in app.button if button.label == "Record decision").click().run()
     assert not app.exception
-    assert any(item.value == "Decision recorded" for item in app.success)
+    assert any(item.value == "Recorded decision" for item in app.subheader)
     assert demo.review("C002")["decision"] == "request_information"
+
+
+def test_practice_cases_show_distinct_readiness_alerts(demo):
+    seed(demo.root)
+    app = AppTest.from_file(str(APP)).run()
+    app.selectbox[0].select("C016").run()
+    assert not app.exception
+    assert any("Evidence ready" in item.value for item in app.success)
+    assert demo.rules("C016")["provisional_cents"] == 59000
+    app.selectbox[0].select("C017").run()
+    assert not app.exception
+    assert any("Repair estimate" in item.value and "missing" in item.value.lower() for item in app.warning)
+
+
+def test_conflicting_estimates_show_comparison_chart(demo):
+    seed(demo.root)
+    app = AppTest.from_file(str(APP)).run()
+    app.selectbox[0].select("C007").run()
+    assert not app.exception
+    assert any("repair estimates disagree" in item.value for item in app.warning)
+    assert app.get("vega_lite_chart")
+
+
+@pytest.mark.parametrize(("decision", "status_name"), [("approve", "Approved"), ("reject", "Rejected")])
+def test_dashboard_opens_claim_and_reflects_saved_status(demo, monkeypatch, decision, status_name):
+    seed(demo.root)
+    demo.save_analysis("C001", {
+        "mode": "offline", "action": "ready_for_review", "recommendation": "Review the claim.",
+        "provisional_cents": 310000, "missing": [], "flags": [], "conflicts": [], "evidence": [],
+    })
+
+    async def submit(claim_id, decision, comments, identity):
+        demo.save_review(claim_id, {
+            "claim_id": claim_id, "decision": decision, "comments": comments,
+            "reviewer": identity.id, "recommendation_version": "1",
+            "timestamp": "2026-12-10T12:00:00+00:00",
+        })
+
+    monkeypatch.setattr("claimiq.durable.submit_review", submit)
+    app = AppTest.from_file(str(APP)).run()
+    next(button for button in app.button if button.label == "Open C001").click().run()
+    assert app.session_state["workspace_tab"] == "Claim review"
+    assert app.selectbox[0].value == "C001"
+    app.selectbox[1].select(decision)
+    app.text_area[0].set_value("Exercise this review decision.")
+    next(button for button in app.button if button.label == "Record decision").click().run()
+    assert not app.exception
+    assert demo.claim("C001")["status"] == status_name.lower()
+    assert any(item.label == status_name and item.value == "1" for item in app.metric)
+
+
+def test_expired_policy_explains_alert_before_analysis(demo):
+    seed(demo.root)
+    app = AppTest.from_file(str(APP)).run()
+    app.selectbox[0].select("C003").run()
+    assert any("Policy was inactive on the loss date" in item.value for item in app.error)
+
+
+def test_review_persistence_failure_surfaces_workflow_error(demo, monkeypatch):
+    seed(demo.root)
+    demo.save_analysis("C001", {
+        "mode": "offline", "action": "ready_for_review", "recommendation": "Review the claim.",
+        "provisional_cents": 310000, "missing": [], "flags": [], "conflicts": [], "evidence": [],
+    })
+
+    async def status(claim_id):
+        return {
+            "execution_status": "FAILED", "stage": "failed",
+            "failed_stage": "persisting_review", "failure_message": "Review storage failed.",
+        }
+
+    monkeypatch.setattr("claimiq.durable.status", status)
+    app = AppTest.from_file(str(APP)).run()
+    assert not app.exception
+    assert any("Review storage failed" in item.value for item in app.error)
+    assert not any("Ready for adjuster review" in item.value for item in app.success)
+    assert all(button.label != "Record decision" for button in app.button)
+
+
+def test_slow_workflow_status_leaves_decision_available(demo, monkeypatch):
+    seed(demo.root)
+    demo.save_analysis("C001", {
+        "mode": "offline", "action": "ready_for_review", "recommendation": "Review the claim.",
+        "provisional_cents": 310000, "missing": [], "flags": [], "conflicts": [], "evidence": [],
+    })
+
+    async def status(claim_id):
+        raise TimeoutError
+
+    monkeypatch.setattr("claimiq.durable.status", status)
+    app = AppTest.from_file(str(APP)).run()
+    assert any("Workflow status unavailable" in item.value for item in app.warning)
+    assert any(button.label == "Record decision" for button in app.button)
+
+
+def test_completion_observed_during_status_lookup_shows_saved_review(demo, monkeypatch):
+    seed(demo.root)
+    demo.save_analysis("C001", {
+        "mode": "offline", "action": "ready_for_review", "recommendation": "Review the claim.",
+        "provisional_cents": 310000, "missing": [], "flags": [], "conflicts": [], "evidence": [],
+    })
+
+    async def status(claim_id):
+        demo.save_review(claim_id, {
+            "claim_id": claim_id, "decision": "approve", "comments": "",
+            "reviewer": "demo-adjuster", "recommendation_version": "1",
+            "timestamp": "2026-12-10T12:00:00+00:00",
+        })
+        return {"execution_status": "COMPLETED", "stage": "completed"}
+
+    monkeypatch.setattr("claimiq.durable.status", status)
+    app = AppTest.from_file(str(APP)).run()
+    assert not app.exception
+    assert not app.error
+    assert any(item.value == "Recorded decision" for item in app.subheader)
