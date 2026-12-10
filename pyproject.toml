@@ -12,9 +12,9 @@ dependencies = [
   "mcp==1.30.0",
   "streamlit==1.68.0",
   "pydantic==2.14.4",
-  "Pillow==12.3.0",
+  "Pillow==13.0.0",
   "reportlab==5.0.1",
-  "pypdf==6.19.0",
+  "pypdf==6.21.4",
   "python-dotenv==1.2.4",
 ]
 
