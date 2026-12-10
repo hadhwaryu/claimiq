@@ -26,6 +26,11 @@ DOCUMENT_NAMES = {
     "declaration": "Policy declarations",
     "wording": "Coverage terms and exclusions",
     "policy_identifier": "Policy number",
+    "policy_out_of_term": "Policy was inactive on the loss date",
+    "excluded_loss": "This loss type is excluded by the policy",
+    "coverage_mismatch": "The policy has no matching coverage",
+    "repair_estimates": "Repair estimates disagree",
+    "incident_descriptions": "Accident descriptions disagree",
     "business_tool": "Business tool checked",
     "workflow_validated": "Claim validated",
     "analysis_saved": "Analysis saved",
@@ -78,12 +83,14 @@ def readiness(check, *, analyzed):
     action = check["action"]
     if action == "ready_for_review":
         st.success("Ready for adjuster review" if analyzed else "Evidence ready · Run analysis to prepare a recommendation.")
-    elif check["missing"]:
+    if check["missing"]:
         st.warning("Missing evidence: " + ", ".join(label(item) for item in check["missing"]))
-        if action == "escalate":
-            st.error("Manual investigation needed before a recommendation can be approved.")
-    else:
-        st.error("Manual investigation needed · Review the coverage or evidence flags below.")
+    if action == "escalate":
+        reasons = check["flags"] + check["conflicts"]
+        message = "Manual investigation needed"
+        if reasons:
+            message += " · " + ". ".join(label(reason) for reason in reasons)
+        st.error(message)
 
 
 def readable(text):
@@ -204,13 +211,6 @@ with review:
         st.caption(f'Loss date {claim["loss_date"]} · {claim_id}')
 
     st.caption("Check evidence → Run analysis → Record a decision")
-    if waiting := st.session_state.get("saving_review") == claim_id:
-        if review_record:
-            del st.session_state["saving_review"]
-            waiting = False
-        else:
-            st.info("Decision received. The workflow is saving it.")
-            st.button("Refresh saved decision", key=f"refresh-decision-{claim_id}")
     if review_record:
         with st.container(border=True):
             st.subheader("Recorded decision")
@@ -246,18 +246,27 @@ with review:
             except (*SERVICE_ERRORS, ValueError):
                 st.error("Could not start analysis. Run make doctor to check the local services.")
 
-    if not artifact:
+    review_blocked = False
+    if not review_record:
         st.button("Refresh status", key=f"refresh-{claim_id}")
         try:
             workflow_state = asyncio.run(asyncio.wait_for(status(claim_id), timeout=5))
         except SERVICE_ERRORS:
+            review_blocked = True
             st.warning("Workflow status unavailable. Run make doctor to check the local services.")
         else:
             execution = workflow_state.get("execution_status")
-            if execution == "RUNNING":
+            stage = workflow_state.get("stage")
+            if stage == "persisting_review":
+                review_blocked = True
+                st.info("The workflow is saving your decision. Refresh status to check for the saved record.")
+            elif execution in {"FAILED", "CANCELED", "TERMINATED", "TIMED_OUT", "COMPLETED"}:
+                review_blocked = True
+                default_error = ("The workflow ended without saving a decision." if artifact else
+                                 "The workflow ended without saving an analysis.")
+                st.error(workflow_state.get("failure_message") or default_error)
+            elif execution == "RUNNING" and not artifact:
                 st.info("The workflow is running. Refresh status to check for the result.")
-            elif execution == "FAILED":
-                st.error(workflow_state.get("failure_message") or "Analysis failed. Check the Temporal history.")
             with st.expander("Workflow details"):
                 st.json(workflow_state, expanded=False)
 
@@ -271,7 +280,7 @@ with review:
             st.write(artifact["recommendation"])
             st.metric("Provisional amount", money(artifact["provisional_cents"]))
             flags = artifact["flags"] + artifact["conflicts"]
-            if flags:
+            if flags and (review_record or artifact["action"] != "escalate"):
                 st.warning("Review flags: " + ", ".join(label(item) for item in flags))
             if rationale := artifact.get("review_rationale"):
                 readable(rationale["summary"])
@@ -290,7 +299,7 @@ with review:
             st.subheader("Adjuster decision")
         if not review_record and artifact["action"] == "request_information":
             st.caption("Request the missing documents and describe what the claimant should send.")
-        if not review_record and not waiting and role == "Adjuster":
+        if not review_record and not review_blocked and role == "Adjuster":
             with st.form(f"review-{claim_id}"):
                 default = {"ready_for_review": 0, "request_information": 2}.get(artifact["action"])
                 decision = st.selectbox("Decision", list(DECISIONS), index=default, format_func=DECISIONS.get)
@@ -301,7 +310,6 @@ with review:
                         if decision is None:
                             raise ValueError("Select an adjuster decision.")
                         asyncio.run(submit_review(claim_id, decision, comments, identity))
-                        st.session_state["saving_review"] = claim_id
                         asyncio.run(wait_for_record(store.review, claim_id))
                     except ValueError as error:
                         st.error(str(error))

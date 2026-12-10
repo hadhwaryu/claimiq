@@ -163,3 +163,30 @@ def test_dashboard_opens_claim_and_reflects_saved_status(demo, monkeypatch, deci
     assert not app.exception
     assert demo.claim("C001")["status"] == status_name.lower()
     assert any(item.label == status_name and item.value == "1" for item in app.metric)
+
+
+def test_expired_policy_explains_alert_before_analysis(demo):
+    seed(demo.root)
+    app = AppTest.from_file(str(APP)).run()
+    app.selectbox[0].select("C003").run()
+    assert any("Policy was inactive on the loss date" in item.value for item in app.error)
+
+
+def test_review_persistence_failure_surfaces_workflow_error(demo, monkeypatch):
+    seed(demo.root)
+    demo.save_analysis("C001", {
+        "mode": "offline", "action": "ready_for_review", "recommendation": "Review the claim.",
+        "provisional_cents": 310000, "missing": [], "flags": [], "conflicts": [], "evidence": [],
+    })
+
+    async def status(claim_id):
+        return {
+            "execution_status": "FAILED", "stage": "failed",
+            "failed_stage": "persisting_review", "failure_message": "Review storage failed.",
+        }
+
+    monkeypatch.setattr("claimiq.durable.status", status)
+    app = AppTest.from_file(str(APP)).run()
+    assert not app.exception
+    assert any("Review storage failed" in item.value for item in app.error)
+    assert all(button.label != "Record decision" for button in app.button)
