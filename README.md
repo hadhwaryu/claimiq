@@ -1,5 +1,7 @@
 # ClaimIQ
 
+![Project banner](docs/portfolio-banner.svg)
+
 > **Evidence-grounded AI meets durable human decision-making.**
 >
 > OpenAI · Temporal · Python · MCP · Streamlit
