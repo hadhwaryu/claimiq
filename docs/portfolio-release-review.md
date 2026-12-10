@@ -7,7 +7,7 @@ Reviewed the private repository on December 9, 2026. The review candidate builds
 | Dependencies | The scan against main found 60 advisories across Pillow 12.3.0 and pypdf 6.19.0. | Use the updated pins from PR #8 and require a passing audit on the final candidate. |
 | Secrets and history | A targeted pattern review of available branch, tag, and PR history found no matching API keys or private keys. Historical commits contain interview material. | Run the full secret scan and release only a clean snapshot. |
 | PDF and artwork | The technical PDF contained 11 pages, no attached files, and no matched local paths or email addresses in extracted text. The banner has no active elements or external references. | The source snapshot includes the SVG and PDF build source. The generated PDF stays private unless separately approved. |
-| Licensing | The owner chose Apache License 2.0. The candidate includes the license text. | Confirm rights to the material and any required third-party notices before release. |
+| Licensing | The owner decided to keep ClaimIQ private without a project license. | Revisit licensing and any third-party notices only if publication is considered again. |
 | Runtime claims | Offline behavior and Temporal recovery have test evidence. Live OpenAI behavior is unverified. | Preserve the offline and synthetic labels and keep live claims qualified. |
 
 ## Inspect the exact source candidate
