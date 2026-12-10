@@ -1,0 +1,47 @@
+name: Stage private release candidate
+
+on:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  stage:
+    if: ${{ github.event.repository.private == true }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      CLAIMIQ_MODE: offline
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - name: Stage allowlisted snapshot outside the checkout
+        run: python scripts/stage_public_candidate.py --output "$RUNNER_TEMP/claimiq-candidate"
+      - name: Scan the exact staged files using default secret rules
+        run: |
+          version=8.30.1
+          curl --fail --silent --show-error --location --retry 3 -o /tmp/gitleaks.tar.gz "https://github.com/gitleaks/gitleaks/releases/download/v${version}/gitleaks_${version}_linux_x64.tar.gz"
+          tar -xzf /tmp/gitleaks.tar.gz -C /tmp gitleaks
+          printf '[extend]\nuseDefault = true\n' > /tmp/release-gitleaks.toml
+          /tmp/gitleaks dir --config /tmp/release-gitleaks.toml --redact=100 --exit-code 1 "$RUNNER_TEMP/claimiq-candidate"
+      - name: Verify a copy of the candidate in offline mode
+        run: |
+          cp -a "$RUNNER_TEMP/claimiq-candidate" "$RUNNER_TEMP/claimiq-test"
+          cd "$RUNNER_TEMP/claimiq-test"
+          make bootstrap PYTHON=python
+          make test
+          make eval
+      - name: Retain only the reviewed source candidate inside this private repository
+        uses: actions/upload-artifact@v4
+        with:
+          name: claimiq-review-only-source
+          path: ${{ runner.temp }}/claimiq-candidate/
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 7
