@@ -3,8 +3,11 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import posixpath
+import re
 import subprocess
 from pathlib import Path
+from urllib.parse import unquote, urlsplit
 
 ALLOWLIST = (
     ".env.example",
@@ -72,6 +75,21 @@ def sanitize(path: str, data: bytes) -> bytes:
     return text.encode("utf-8")
 
 
+def validate_document_links(items: list[tuple[str, bytes, bool]]) -> None:
+    staged_paths = {path for path, _, _ in items}
+    for path, data, _ in items:
+        if not path.endswith((".md", ".qmd")):
+            continue
+        prose = re.sub(r"(?ms)^```[^\n]*\n.*?^```[^\n]*", "", data.decode("utf-8"))
+        for link in re.findall(r"\]\(([^)\s]+)\)", prose):
+            target = urlsplit(link)
+            if target.scheme in {"https", "http", "mailto"} or target.netloc or not target.path:
+                continue
+            relative = posixpath.normpath(posixpath.join(posixpath.dirname(path), unquote(target.path)))
+            if target.scheme or relative not in staged_paths:
+                raise SystemExit(f"Link target is outside the staged file list: {path} -> {link}")
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output", required=True, type=Path)
@@ -86,6 +104,7 @@ def main() -> None:
         data = sanitize(path, git("show", f"{commit}:{path}"))
         data.decode("utf-8")  # Binary assets are not approved by this list.
         items.append((path, data, entry.startswith("100755 ")))
+    validate_document_links(items)
     output = args.output.resolve()
     root = Path(git("rev-parse", "--show-toplevel").decode().strip()).resolve()
     if output == root or root in output.parents:
