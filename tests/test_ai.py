@@ -68,7 +68,11 @@ def test_live_function_loop_blocks_unauthorized_actions_and_returns_tool_result(
         [ParsedResponseFunctionToolCall(type="function_call", call_id="call_2", name="get_claim",
                                         arguments='{"claim_id":"C001"}')],
         [ParsedResponseFunctionToolCall(type="function_call", call_id="call_3", name="calculate_estimate",
-                                        parsed_arguments={"claim_id": "C012"}, arguments='{"claim_id":"C012"}')],
+                                        parsed_arguments={"claim_id": "C012"}, arguments='{"claim_id":"C012"}'),
+         ParsedResponseFunctionToolCall(type="function_call", call_id="call_4", name="get_policy",
+                                        arguments='{"claim_id":"C012"}'),
+         ParsedResponseFunctionToolCall(type="function_call", call_id="call_5", name="get_claim_documents",
+                                        arguments='{"claim_id":"C012"}')],
         [],
     ]
     usage = SimpleNamespace(input_tokens=10, output_tokens=2)
@@ -89,9 +93,9 @@ def test_live_function_loop_blocks_unauthorized_actions_and_returns_tool_result(
     recorded = api.responses.parse.call_args.kwargs
     assert recorded["tools"] == []
     assert recorded["store"] is False
-    assert '"rules":' in recorded["input"][-1]["output"]
+    assert any('"rules":' in item.get("output", "") for item in recorded["input"])
     assert all("parsed_arguments" not in item for item in recorded["input"])
-    assert [item["status"] for item in calls] == ["operation_not_allowed", "claim_access_denied", "ok"]
+    assert [item["status"] for item in calls] == ["operation_not_allowed", "claim_access_denied", "ok", "ok", "ok"]
     assert not output.coverage_findings
     assert output.review_rationale is None
     assert "withheld" in output.limitations[-1]
@@ -258,3 +262,32 @@ def test_live_review_requires_policy_and_document_checks_for_missing_evidence(st
     assert [(call["name"], call["status"]) for call in calls] == [
         ("get_policy", "ok"), ("get_claim_documents", "ok"),
     ]
+
+
+
+def test_live_analysis_rejects_final_response_before_required_checks(store):
+    claim = store.claim("C002")
+    rules = store.rules("C002")
+    doc = wording(store, claim["policy_id"])
+    evidence = policy_evidence(doc, "local_policy_wording")
+    final = Interpretation(
+        extracted_facts=Facts(
+            loss_type="collision", loss_date=claim["loss_date"], estimate_cents=280000, evidence_summary="",
+        ),
+        coverage_findings=[], review_rationale=None, document_observations=[], limitations=[],
+    )
+    api = SimpleNamespace(responses=SimpleNamespace(parse=AsyncMock(return_value=SimpleNamespace(
+        output=[], status="completed", output_parsed=final, usage=None,
+    ))))
+
+    async def run():
+        from claimiq.ai import AnalysisUnavailable
+
+        async with mcp_session(store, "C002") as session:
+            try:
+                await live_loop(api, store, claim, rules, doc, evidence, session, Counter(), [])
+            except AnalysisUnavailable as exc:
+                return str(exc)
+        return None
+
+    assert asyncio.run(run()) == "Required business check did not succeed: get_policy."

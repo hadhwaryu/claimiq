@@ -229,6 +229,8 @@ async def live_loop(api, store, claim, rules, policy_doc, evidence, session, usa
         if response.status != "completed":
             raise AnalysisUnavailable("Live analysis did not complete. Inspect model output limits and configuration.")
         if not calls:
+            if pending:
+                raise AnalysisUnavailable(f"Required business check did not succeed: {pending}.")
             if response.output_parsed is None:
                 raise AnalysisUnavailable("Live analysis returned a refusal or lacked a valid structured result.")
             return filter_interpretation(response.output_parsed, evidence, provided), tool_calls
