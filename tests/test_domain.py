@@ -43,9 +43,9 @@ def test_expected_rules_and_canonical_facts(corpus, case):
 def test_seed_reproducibility_and_document_integrity(corpus, tmp_path):
     store, inventory = corpus
     assert inventory == {
-        "policyholders": 5, "vehicles": 5, "policies": 5, "claims": 15,
-        "declaration": 5, "estimate": 10, "guideline": 2, "image": 3,
-        "notes": 5, "police_report": 5, "statement": 15, "wording": 5,
+        "policyholders": 5, "vehicles": 5, "policies": 5, "claims": 17,
+        "declaration": 5, "estimate": 11, "guideline": 2, "image": 3,
+        "notes": 5, "police_report": 5, "statement": 17, "wording": 5,
     }
     assert seed(tmp_path) == inventory
     for path in store.root.rglob("*"):
