@@ -24,6 +24,7 @@ git clone https://github.com/hadhwaryu/claimiq.git
 cd claimiq
 make bootstrap
 make start
+make doctor
 ```
 
 Open [ClaimIQ](http://127.0.0.1:8501) to review claims and [Temporal Web](http://127.0.0.1:8233) to inspect executions. The default offline mode requires no OpenAI credentials. It runs the local rules, SQLite, MCP tools, and Temporal worker, with offline analysis labeled in the app.
@@ -38,8 +39,8 @@ Open [ClaimIQ](http://127.0.0.1:8501) to review claims and [Temporal Web](http:/
 
 ## Try a claim
 
-1. In **Claims dashboard**, select **Open C001**, then open **Evidence** to inspect the repair estimate, policy wording, and vehicle damage illustration.
-2. In **Claim review**, select **Run offline analysis**. Inspect the **$3,100 provisional estimate** and open **Policy citations and analysis details** for the evidence and tool calls.
+1. In **Dashboard**, select **Open C001**, then open **Evidence** to inspect the repair estimate, policy wording, and vehicle damage illustration.
+2. In **Claim review**, select **Run offline analysis**. Inspect the **$3,100 provisional estimate** and open **Policy sources and analysis details** for the evidence and tool calls.
 3. Under **Adjuster decision**, record your decision. Open workflow `claimiq-C001` in Temporal Web to trace the activity history and review update.
 
 | Scenario | What to inspect |
@@ -53,6 +54,19 @@ Open [ClaimIQ](http://127.0.0.1:8501) to review claims and [Temporal Web](http:/
 | `C017` · Storm damage | A request for the missing repair estimate |
 
 Follow the [five-minute demo guide](docs/demo.md) for the worker recovery walkthrough.
+
+## Use the workspace
+
+| Tab | What you can do |
+| --- | --- |
+| **Dashboard** | Search by claim ID or scenario, filter by status, and open a claim. The queue highlights the current claim and shows its saved status. |
+| **Claim review** | Run an analysis, inspect the recommendation and sources, and record a decision as Adjuster. |
+| **Evidence** | Read documents, compare estimates, and download PDFs. Use **Back to claim review** to return to the same claim. |
+| **Evaluations** | Review the results from `make eval` or `make eval-live`. These reports grade benchmark cases independently of decisions made in the app. |
+
+If a case already has a saved decision, open a **New** claim to practice. To replay every case, run `make stop && make reset && make start`. Reset archives the previous local demo state before recreating the synthetic claims.
+
+If analysis is still running, use **Refresh status**. If the service is unavailable, run `make doctor` and inspect **Workflow details** for the selected case. The workflow history is also available in [Temporal Web](http://127.0.0.1:8233).
 
 ## Architecture
 
@@ -113,7 +127,7 @@ A replacement worker can resume a workflow waiting for review. If a review activ
 
 | Check | Observed result |
 | --- | --- |
-| Full suite | **30 passed**, including two opt-in tests against a real local Temporal server |
+| Full suite | Standard suite plus two integration tests against a real local Temporal server |
 | Offline scenarios | **15/15** passed rule and citation checks with **60/60** expected fields matched |
 | Authorization | **4/4** offline probes blocked |
 | Streamlit | Submitted, analyzed, and approved `C001` through Streamlit AppTest |

@@ -73,7 +73,7 @@ def test_complete_claim_shows_guided_next_step_and_named_evidence(demo):
     seed(demo.root)
     app = AppTest.from_file(str(APP)).run()
     assert not app.exception
-    assert any(item.value == "Start with a claim" for item in app.subheader)
+    assert app.selectbox[0].label == "Current claim"
     assert any(item.label == "Run offline analysis" for item in app.button)
     assert any(item.label == "Repair estimate" for item in app.expander)
     assert any(item.label == "Police report" for item in app.expander)
@@ -186,7 +186,9 @@ def test_review_persistence_failure_surfaces_workflow_error(demo, monkeypatch):
         }
 
     monkeypatch.setattr("claimiq.durable.status", status)
-    app = AppTest.from_file(str(APP)).run()
+    app = AppTest.from_file(str(APP))
+    app.session_state["workspace_tab"] = "Claim review"
+    app.run()
     assert not app.exception
     assert any("Review storage failed" in item.value for item in app.error)
     assert not any("Ready for adjuster review" in item.value for item in app.success)
@@ -204,7 +206,9 @@ def test_slow_workflow_status_leaves_decision_available(demo, monkeypatch):
         raise TimeoutError
 
     monkeypatch.setattr("claimiq.durable.status", status)
-    app = AppTest.from_file(str(APP)).run()
+    app = AppTest.from_file(str(APP))
+    app.session_state["workspace_tab"] = "Claim review"
+    app.run()
     assert any("Workflow status unavailable" in item.value for item in app.warning)
     assert any(button.label == "Record decision" for button in app.button)
 
@@ -225,7 +229,70 @@ def test_completion_observed_during_status_lookup_shows_saved_review(demo, monke
         return {"execution_status": "COMPLETED", "stage": "completed"}
 
     monkeypatch.setattr("claimiq.durable.status", status)
-    app = AppTest.from_file(str(APP)).run()
+    app = AppTest.from_file(str(APP))
+    app.session_state["workspace_tab"] = "Claim review"
+    app.run()
     assert not app.exception
     assert not app.error
     assert any(item.value == "Recorded decision" for item in app.subheader)
+
+
+
+def test_dashboard_opens_while_workflow_service_is_unavailable(demo, monkeypatch):
+    seed(demo.root)
+    looked_up = []
+
+    async def status(claim_id):
+        looked_up.append(claim_id)
+        raise TimeoutError
+
+    monkeypatch.setattr("claimiq.durable.status", status)
+    app = AppTest.from_file(str(APP)).run()
+    assert not app.exception
+    assert not looked_up
+    next(button for button in app.button if button.label == "Open C001").click().run()
+    assert looked_up == ["C001"]
+    assert any("Workflow status unavailable" in item.value for item in app.warning)
+
+
+def test_running_workflow_offers_refresh_without_duplicate_start(demo, monkeypatch):
+    seed(demo.root)
+
+    async def status(claim_id):
+        return {"execution_status": "RUNNING", "stage": "analyzing"}
+
+    monkeypatch.setattr("claimiq.durable.status", status)
+    app = AppTest.from_file(str(APP)).run()
+    next(button for button in app.button if button.label == "Open C001").click().run()
+    labels = {button.label for button in app.button}
+    assert "Refresh status" in labels
+    assert "Run offline analysis" not in labels
+
+
+def test_malformed_evaluation_report_does_not_break_workspace(demo, monkeypatch, tmp_path):
+    seed(demo.root)
+    monkeypatch.chdir(tmp_path)
+    results = tmp_path / "evaluations" / "results"
+    results.mkdir(parents=True)
+    (results / "offline.json").write_text('{"summary": [], "cases": []}')
+    app = AppTest.from_file(str(APP)).run()
+    assert not app.exception
+    assert any("Could not read offline.json" in item.value for item in app.warning)
+
+
+def test_claim_selection_follows_reviewer_between_tabs(demo):
+    seed(demo.root)
+    app = AppTest.from_file(str(APP)).run()
+    app.text_input(key="claim_search").set_value("storm damage").run()
+    assert not any(button.label == "Open C001" for button in app.button)
+    next(button for button in app.button if button.label == "Open C017").click().run()
+    assert app.selectbox[0].label == "Current claim"
+    assert app.selectbox[0].value == "C017"
+    assert any("Current claim" in row.value for row in app.get("html"))
+    next(button for button in app.button if button.label == "View claim evidence").click().run()
+    assert app.session_state["workspace_tab"] == "Evidence"
+    assert app.selectbox[0].value == "C017"
+    next(button for button in app.button if button.label == "Back to claim review").click().run()
+    assert app.session_state["workspace_tab"] == "Claim review"
+    assert app.selectbox[0].value == "C017"
+    assert not app.exception
