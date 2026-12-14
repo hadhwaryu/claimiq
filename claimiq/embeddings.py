@@ -1,9 +1,10 @@
 """Compare keyword matching with vector similarity on synthetic policy snippets."""
 
+import itertools
 import json
 import math
 import os
-import re
+import unicodedata
 
 from dotenv import load_dotenv
 from openai import APIStatusError, OpenAI, OpenAIError
@@ -22,7 +23,9 @@ def cosine(left, right):
 
 
 def words(text):
-    return set(re.findall(r"[a-z]+", text.lower()))
+    # Runs of Unicode letters; NFC after lowercasing keeps accents attached.
+    normalized = unicodedata.normalize("NFC", text.lower())
+    return {"".join(run) for is_letter, run in itertools.groupby(normalized, str.isalpha) if is_letter}
 
 
 def main():
