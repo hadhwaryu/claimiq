@@ -3,7 +3,7 @@
 import json
 import math
 import os
-import re
+import unicodedata
 
 from dotenv import load_dotenv
 from openai import APIStatusError, OpenAI, OpenAIError
@@ -22,7 +22,18 @@ def cosine(left, right):
 
 
 def words(text):
-    return set(re.findall(r"[a-z]+", text.lower()))
+    # Runs of Unicode letters (str.isalpha) after lowercasing and NFC. Combining marks
+    # that NFC cannot compose stay with the preceding letter; anything else splits.
+    found, run = set(), ""
+    for char in unicodedata.normalize("NFC", text.lower()):
+        if char.isalpha() or (run and unicodedata.category(char).startswith("M")):
+            run += char
+        else:
+            found.add(run)
+            run = ""
+    found.add(run)
+    found.discard("")
+    return found
 
 
 def main():

@@ -13,6 +13,7 @@ from claimiq.ai import (
     live_loop, request_content,
 )
 from claimiq.domain import Store
+from claimiq.embeddings import words
 from claimiq.retrieval import metadata, policy_evidence, save_manifest, search, wording
 from claimiq.seed import seed
 from claimiq.tools import authorize, business_tool, invoke_mcp, mcp_session
@@ -291,3 +292,26 @@ def test_live_analysis_rejects_final_response_before_required_checks(store):
         return None
 
     assert asyncio.run(run()) == "Required business check did not succeed: get_policy."
+
+
+def test_keyword_words_keep_accented_words_intact():
+    assert words("Café DÉTOUR, naïve Zoë") == {"café", "détour", "naïve", "zoë"}
+    assert words("Cafe\u0301 de\u0301tour") == {"café", "détour"}
+
+
+def test_keyword_words_split_at_punctuation_numbers_and_underscores():
+    assert words("Repair-estimate: 2026 deductible_amount; ÉTÉ3été") == {
+        "repair", "estimate", "deductible", "amount", "été",
+    }
+    assert words("123 _ -- !") == set()
+
+
+def test_keyword_words_split_at_superscript_numbers():
+    assert words("café²déjà") == {"café", "déjà"}
+
+
+def test_keyword_words_keep_uncomposable_combining_marks_in_the_word():
+    assert words("\u0130stanbul q\u0307uark e\u0301\u0302x") == {
+        "i\u0307stanbul", "q\u0307uark", "\u00e9\u0302x",
+    }
+    assert words("\u0301 2\u0301") == set()
