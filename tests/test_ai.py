@@ -308,3 +308,10 @@ def test_keyword_words_split_at_punctuation_numbers_and_underscores():
 
 def test_keyword_words_split_at_superscript_numbers():
     assert words("café²déjà") == {"café", "déjà"}
+
+
+def test_keyword_words_keep_uncomposable_combining_marks_in_the_word():
+    assert words("\u0130stanbul q\u0307uark e\u0301\u0302x") == {
+        "i\u0307stanbul", "q\u0307uark", "\u00e9\u0302x",
+    }
+    assert words("\u0301 2\u0301") == set()
