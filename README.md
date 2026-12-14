@@ -6,7 +6,7 @@
 
 ClaimIQ is a local reference application for a fictional insurer. It brings together first notice of loss (FNOL) records, repair estimates, damage illustrations, and policy wording so an adjuster can inspect the evidence behind a provisional recommendation and record a decision.
 
-[Quick start](#quick-start) · [Try a claim](#try-a-claim) · [Use the workspace](#use-the-workspace) · [Architecture](#architecture) · [Verification](#verification) · [Technical PDF](docs/claimiq-technical.pdf) · [Offline checks](https://github.com/hadhwaryu/claimiq/actions/workflows/offline.yml)
+[Quick start](#quick-start) · [Try a claim](#try-a-claim) · [Use the workspace](#use-the-workspace) · [Architecture](#architecture) · [Verification](#verification) · [Project guides](#project-guides) · [Technical PDF](docs/claimiq-technical.pdf) · [Offline checks](https://github.com/hadhwaryu/claimiq/actions/workflows/offline.yml)
 
 ## Engineering highlights
 
