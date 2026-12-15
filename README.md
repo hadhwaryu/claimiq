@@ -1,10 +1,10 @@
 # ClaimIQ
 
-![Project banner](docs/portfolio-banner.svg)
+![ClaimIQ · Applied AI and durable workflows](docs/portfolio-banner.svg)
 
-**Review a fictional auto claim from first notice of loss through a recorded adjuster decision. ClaimIQ combines synthetic evidence, deterministic coverage rules, and durable Temporal execution in a local Streamlit app.**
+**Review a fictional auto claim from first notice of loss to a recorded adjuster decision.**
 
-ClaimIQ is a local reference application for a fictional insurer. It brings together first notice of loss (FNOL) records, repair estimates, damage illustrations, and policy wording so an adjuster can inspect the evidence behind a provisional recommendation and record a decision.
+Start with a collision. Compare the repair estimate with the policy, check how ClaimIQ arrived at a **$3,100 provisional amount**, then record your decision. The local Streamlit app runs this example offline with synthetic evidence and a Temporal worker.
 
 [Quick start](#quick-start) · [Try a claim](#try-a-claim) · [Use the workspace](#use-the-workspace) · [Architecture](#architecture) · [Verification](#verification) · [Project guides](#project-guides) · [Technical PDF](docs/claimiq-technical.pdf) · [Offline checks](https://github.com/hadhwaryu/claimiq/actions/workflows/offline.yml)
 
@@ -39,9 +39,12 @@ Open [ClaimIQ](http://127.0.0.1:8501) to review claims and [Temporal Web](http:/
 
 ## Try a claim
 
-1. In **Dashboard**, select **Open C001**, then open **Evidence** to inspect the repair estimate, policy wording, and vehicle damage illustration.
-2. In **Claim review**, select **Run offline analysis**. Inspect the **$3,100 provisional estimate** and open **Policy sources and analysis details** for the evidence and tool calls.
-3. Under **Adjuster decision**, record your decision. Open workflow `claimiq-C001` in Temporal Web to trace the activity history and review update.
+1. In **Dashboard**, select **Open C001**, then **View claim evidence**. Compare the repair estimate with the policy wording and damage illustration.
+2. Select **Back to claim review** → **Run offline analysis**. If the analysis is still running, select **Refresh status**.
+3. Check that **Provisional amount** shows **$3,100**. Expand **Policy sources and analysis details** to see the evidence and tool calls behind it.
+4. As **Adjuster**, choose an outcome under **Decision** and select **Record decision**. Look for **Recorded decision** with the outcome and reviewer. If you only see the viewer controls, change **Demo identity** in **Workspace settings**.
+
+Open workflow `claimiq-C001` in [Temporal Web](http://127.0.0.1:8233) to trace the activity history and review update.
 
 | Scenario | What to inspect |
 | --- | --- |
@@ -66,12 +69,15 @@ Follow the [five-minute demo guide](docs/demo.md) for the worker recovery walkth
 
 If a case already has a saved decision, open a **New** claim to practice. To replay every case, run `make stop && make reset && make start`. Reset archives the previous local demo state before recreating the synthetic claims.
 
-If analysis is still running, use **Refresh status**. If the service is unavailable, run `make doctor` and inspect **Workflow details** for the selected case. The workflow history is also available in [Temporal Web](http://127.0.0.1:8233).
+If the service is unavailable, run `make doctor` and inspect **Workflow details** for the selected case. The workflow history is also available in [Temporal Web](http://127.0.0.1:8233).
 
 ## Architecture
 
+<details open>
+<summary>How a claim reaches the rules engine and optional OpenAI tools</summary>
+
 ```mermaid
-flowchart LR
+flowchart TD
     U["Adjuster"] --> UI["Streamlit"]
     UI --> T["Temporal workflow"]
     T --> A["Python activities"]
@@ -93,12 +99,17 @@ flowchart LR
     class O,F ai
 ```
 
+</details>
+
 - **Temporal** coordinates analysis and waits for the review update. Activities handle database writes, document reads, MCP calls, and OpenAI requests.
 - **SQLite and Python rules** hold the synthetic business records and calculate provisional amounts in integer cents. A stable workflow ID and transactional uniqueness protect against duplicate submissions and reviews.
 - **MCP** exposes four read-only operations over stdio. The server enforces claim scope before serving data.
 - **OpenAI** supports structured Responses output, function calling, PDF and image inputs, and retrieval of policy wording. Live model explanations are tied to validated evidence IDs. The adjuster records the simulated decision.
 
 ### Claim lifecycle
+
+<details open>
+<summary>Where the workflow waits for an adjuster and saves the decision</summary>
 
 ```mermaid
 flowchart TD
@@ -120,6 +131,8 @@ flowchart TD
     class R,A,S analysis
     class W,P,J,Q review
 ```
+
+</details>
 
 A replacement worker can resume a workflow waiting for review. If a review activity commits to SQLite and then fails, the retry reuses the saved decision. See [Temporal recovery](docs/temporal-recovery.md) for the test procedure.
 
